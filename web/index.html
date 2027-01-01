@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tủ Lạnh Biết Luật</title>
   <meta name="description" content="Khai trong tủ còn gì, hệ thống Prolog suy luận ra món nấu được và giải thích vì sao bằng mệnh đề thật.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5' y='2' width='22' height='28' rx='4' fill='%23e6f4f7' stroke='%2317323b' stroke-width='2.5'/%3E%3Cline x1='5' y1='13' x2='27' y2='13' stroke='%2317323b' stroke-width='2'/%3E%3Crect x='19' y='16' width='6' height='7' rx='1' fill='%23f2b705'/%3E%3Ccircle cx='22' cy='16' r='1.6' fill='%23e0455e'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mali:wght@400;500;600;700&subset=vietnamese&display=swap">
@@ -50,7 +51,7 @@
                   }"
                   :data-slot="d.id"
                   :aria-pressed="d.dangChon ? 'true' : 'false'"
-                  :aria-label="d.noi"
+                  :aria-label="d.co ? null : d.noi"
                   @click="bamTrongTu(d.id)"
                   @pointerdown="d.co && batDauKeo($event, d.id, 'inside')"
                   draggable="false"
@@ -184,7 +185,7 @@
                   <template x-for="(s, idx) in vs.luat" :key="idx">
                     <div class="tl-doan-luat">
                       <div class="tl-nguon-luat" x-text="s.file + ' · ' + s.lines"></div>
-                      <pre x-text="s.code"></pre>
+                      <pre tabindex="0" x-text="s.code"></pre>
                     </div>
                   </template>
                 </div>
@@ -212,7 +213,7 @@
                         <template x-for="(s, idx) in b.luat" :key="idx">
                           <div class="tl-doan-luat">
                             <div class="tl-nguon-luat" x-text="s.file + ' · ' + s.lines"></div>
-                            <pre x-text="s.code"></pre>
+                            <pre tabindex="0" x-text="s.code"></pre>
                           </div>
                         </template>
                       </div>
@@ -232,7 +233,7 @@
                           <template x-for="(s, idx) in c.luat" :key="idx">
                             <div class="tl-doan-luat">
                               <div class="tl-nguon-luat" x-text="s.file + ' · ' + s.lines"></div>
-                              <pre x-text="s.code"></pre>
+                              <pre tabindex="0" x-text="s.code"></pre>
                             </div>
                           </template>
                         </div>
