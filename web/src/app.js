@@ -59,7 +59,8 @@ Alpine.data("tuLanh", () => ({
   _choKeo: null,
   _henCham: null,
   _vuaKeo: false,
-  _maYeuCau: 0,
+  _dangHoi: null,
+  _canHoiLai: false,
   _kitchen: null,
 
   async init() {
@@ -96,23 +97,33 @@ Alpine.data("tuLanh", () => ({
     };
   },
 
-  async hoiLoi() {
-    if (!this._kitchen) return;
-    const reqId = ++this._maYeuCau;
-    const q = this.taoCauHoi();
-    const res = await this._kitchen.suggest(q);
-    if (reqId !== this._maYeuCau) return;
-    if (res.ok) {
-      this.ketQua = { dishes: res.dishes, spoiled: res.spoiled };
+  // Lõi chạy ngay trên luồng giao diện, nên mỗi lúc chỉ hỏi một câu. Bấm dồn dập thì bỏ qua các trạng thái
+  // ở giữa và chỉ tính trạng thái cuối, thay vì xếp hàng tính đủ từng cú bấm.
+  hoiLoi() {
+    if (!this._kitchen) return Promise.resolve();
+    this._canHoiLai = true;
+    if (!this._dangHoi) {
+      this._dangHoi = this._hoiToiKhiMoi().finally(() => {
+        this._dangHoi = null;
+      });
     }
-    if (this.xem) {
-      const ex = await this._kitchen.explain(q, this.xem);
-      if (reqId !== this._maYeuCau) return;
-      if (ex.ok) {
-        this.chungMinh = ex.proof;
-      }
-    } else {
-      this.chungMinh = null;
+    return this._dangHoi;
+  },
+
+  async _hoiToiKhiMoi() {
+    while (this._canHoiLai) {
+      // Nhường một nhịp để màn hình vẽ cú bấm vừa rồi và gom các cú bấm đến cùng lúc.
+      await new Promise((xong) => setTimeout(xong));
+      this._canHoiLai = false;
+      const q = this.taoCauHoi();
+      const mon = this.xem;
+      const res = await this._kitchen.suggest(q);
+      if (this._canHoiLai) continue;
+      if (res.ok) this.ketQua = { dishes: res.dishes, spoiled: res.spoiled };
+      if (!mon) continue;
+      const ex = await this._kitchen.explain(q, mon);
+      // Người dùng có thể đã bấm "Quay lại" trong lúc chờ.
+      if (ex.ok && !this._canHoiLai && this.xem === mon) this.chungMinh = ex.proof;
     }
   },
 
@@ -250,13 +261,15 @@ Alpine.data("tuLanh", () => ({
       x: event.clientX,
       y: event.clientY,
       active: false,
+      daDiChuyen: false,
     };
     this._choKeo = state;
 
     // Trên cảm ứng chờ giữ ngắn để phân biệt vuốt cuộn trang với kéo đồ.
     if (event.pointerType === "touch") {
       this._henCham = setTimeout(() => {
-        if (this._choKeo === state && !state.active) {
+        // Alpine bọc _choKeo trong proxy, so thẳng với state sẽ luôn khác nhau.
+        if (Alpine.raw(this._choKeo) === state && !state.active) {
           this._kichHoatKeo(state);
         }
       }, 170);
@@ -288,7 +301,8 @@ Alpine.data("tuLanh", () => ({
       return trongRect(tuEl, 16);
     }
     // Kéo từ trong tủ: thả vào khu đồ để ngoài hoặc ra ngoài hẳn thân tủ đều tính là lấy ra.
-    return trongRect(ngoaiEl, 24) || !trongRect(tuEl, -6);
+    // Trên màn hình hẹp, khu để ngoài nằm khuất bên dưới nên thanh nút ở đáy làm chỗ thả.
+    return trongRect(ngoaiEl, 24) || trongRect(document.querySelector(".chuyen"), 8) || !trongRect(tuEl, -6);
   },
 
   _huyChoKeo() {
@@ -306,6 +320,7 @@ Alpine.data("tuLanh", () => ({
       st.x = e.clientX;
       st.y = e.clientY;
       const dist = Math.hypot(st.x - st.startX, st.y - st.startY);
+      if (dist > 8) st.daDiChuyen = true;
       if (!st.active) {
         if (st.pointerType === "touch") {
           // Nếu ngón tay di chuyển trước khi giữ đủ 170ms thì nhường cho cuộn trang.
@@ -334,7 +349,8 @@ Alpine.data("tuLanh", () => ({
     const onUp = (e) => {
       const st = this._choKeo;
       if (!st || e.pointerId !== st.pointerId) return;
-      const wasActive = st.active;
+      // Giữ hơi lâu rồi nhả tại chỗ vẫn là một cú bấm.
+      const wasActive = st.active && st.daDiChuyen;
       const id = st.id;
       const nguon = st.nguon;
       const dungVung = wasActive && this._kiemVungTha(nguon, e.clientX, e.clientY);
@@ -355,7 +371,12 @@ Alpine.data("tuLanh", () => ({
 
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
+    // Hệ điều hành ngắt giữa chừng (cuộc gọi, thông báo) thì đồ ở yên chỗ cũ.
+    window.addEventListener("pointercancel", (e) => {
+      if (!this._choKeo || e.pointerId !== this._choKeo.pointerId) return;
+      this._huyChoKeo();
+      this.keo = null;
+    });
     window.addEventListener("touchmove", onTouchMove, { passive: false });
   },
 
@@ -511,6 +532,7 @@ Alpine.data("tuLanh", () => ({
   },
 
   get chuCua() {
+    if (this.keo && this.keo.nguon === "inside") return "Thả vào đây để lấy ra";
     return this.cua ? "Mở cửa, xem trong tủ" : `Đóng cửa, xem ${this.nau.length} món nấu được`;
   },
 

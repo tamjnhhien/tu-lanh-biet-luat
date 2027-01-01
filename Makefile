@@ -22,7 +22,9 @@ build-web:
 check: build-core  ## lint và test
 	node --test "core/**/*.test.mjs"
 
-build: clean build-core build-web  ## xuất trang tĩnh vào dist/
+# Gọi make con: nếu không, `make check build` sẽ xóa dist/core.js rồi tưởng nó đã dựng xong.
+build: clean  ## xuất trang tĩnh vào dist/
+	$(MAKE) build-core build-web
 
 clean:
 	rm -rf dist
