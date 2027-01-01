@@ -1,11 +1,294 @@
 <!doctype html>
 <html lang="vi">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width">
-<title>Tủ Lạnh Biết Luật</title>
-<!-- Cố ý không có CSS: repo mẫu mà có giao diện thì 25 trang sẽ mặc chung một áo. -->
-<main>
-  <h1>Tủ Lạnh Biết Luật</h1>
-  <p>Khai trong tủ còn gì, hệ thống suy luận ra món nấu được và giải thích vì sao.</p>
-</main>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tủ Lạnh Biết Luật</title>
+  <meta name="description" content="Khai trong tủ còn gì, hệ thống Prolog suy luận ra món nấu được và giải thích vì sao bằng mệnh đề thật.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mali:wght@400;500;600;700&subset=vietnamese&display=swap">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <div class="tl" x-data="tuLanh">
+    <header class="tl-dau">
+      <h1>Tủ Lạnh Biết Luật</h1>
+      <div class="tl-khau-phan" role="group" aria-label="Khẩu phần">
+        <span>Nấu cho</span>
+        <button type="button" class="tl-nut-tron" @click="botNguoi()" aria-label="Bớt một người">−</button>
+        <span class="tl-so-nguoi" aria-live="polite" x-text="nguoi + ' người'">2 người</span>
+        <button type="button" class="tl-nut-tron" @click="themNguoi()" aria-label="Thêm một người">+</button>
+      </div>
+    </header>
+
+    <main>
+      <p class="tl-loi" x-cloak x-show="loiTai" x-text="loiTai" role="alert"></p>
+
+      <div class="khung">
+        <!-- Thân tủ bên trái -->
+        <section
+          class="tu"
+          :class="{ an: cua, 'vung-tha-bat': keo && keo.nguon === 'outside' && keo.dungVung }"
+          data-drop-zone="inside"
+          aria-label="Trong tủ"
+        >
+          <div class="tl-long-tu">
+            <div class="tl-den" aria-hidden="true"></div>
+            <div class="ke">
+              <template x-for="d in trongTu" :key="d.id">
+                <button
+                  type="button"
+                  class="do"
+                  :class="{
+                    'co-do': d.co,
+                    trong: !d.co,
+                    mo: d.mo,
+                    'dang-keo': d.dangKeo,
+                    'dich-tha': d.dichTha
+                  }"
+                  :data-slot="d.id"
+                  :aria-pressed="d.dangChon ? 'true' : 'false'"
+                  :aria-label="d.noi"
+                  @click="bamTrongTu(d.id)"
+                  @pointerdown="d.co && batDauKeo($event, d.id, 'inside')"
+                  draggable="false"
+                >
+                  <svg
+                    viewBox="0 0 120 112"
+                    aria-hidden="true"
+                    :class="{ roi: d.roi, 'trong-hinh': !d.co, 'hong-hinh': d.hong }"
+                    x-html="d.co ? svgPaths(d.id) : ''"
+                  ></svg>
+                  <span class="tl-thanh-ke" aria-hidden="true"></span>
+                  <span
+                    x-show="d.co"
+                    class="tl-the"
+                    :class="{ hong: d.hong, gap: d.gap, chon: d.dangChon }"
+                  >
+                    <span class="tl-ten-do" x-text="d.ten"></span>
+                    <span class="tl-phu-do" x-text="d.phu"></span>
+                  </span>
+                  <span x-show="!d.co" class="tl-the-trong" aria-hidden="true"></span>
+                </button>
+              </template>
+            </div>
+          </div>
+
+          <div class="tl-thanh-sua">
+            <template x-if="dangChonObj">
+              <div style="display: contents">
+                <strong x-text="dangChonObj.ten"></strong>
+                <span class="tl-bo-chinh">
+                  <button type="button" class="tl-nut-vuong" @click="itHon()" aria-label="Bớt">−</button>
+                  <span class="tl-gia-tri-luong" x-text="dangChonObj.luong"></span>
+                  <button type="button" class="tl-nut-vuong" @click="nhieuHon()" aria-label="Thêm">+</button>
+                </span>
+                <span class="tl-bo-chinh">
+                  <button type="button" class="tl-nut-vuong" @click="somHon()" aria-label="Hết hạn sớm hơn một ngày">−</button>
+                  <span class="tl-gia-tri-ngay" x-text="dangChonObj.ngay"></span>
+                  <button type="button" class="tl-nut-vuong" @click="muonHon()" aria-label="Hết hạn muộn hơn một ngày">+</button>
+                </span>
+                <button type="button" class="tl-nut-lay-ra" @click="layKhoiTu(dangChonObj.id)">Lấy ra</button>
+              </div>
+            </template>
+            <template x-if="!dangChonObj">
+              <span class="tl-goi-y-sua">Bấm vào một món đồ để sửa lượng, sửa ngày, hoặc kéo ra ngoài để lấy ra.</span>
+            </template>
+          </div>
+        </section>
+
+        <!-- Cửa tủ bên phải -->
+        <section class="cua" :class="{ an: !cua }" aria-label="Cửa tủ">
+          <!-- Danh sách món -->
+          <div x-show="!vs">
+            <div class="tl-tranh" role="group" aria-label="Thứ bạn tránh">
+              <span class="tl-tranh-nhan">Bạn tránh</span>
+              <template x-for="t in dsTranh" :key="t.id">
+                <button
+                  type="button"
+                  class="tl-vien-tranh"
+                  :class="{ co: t.co }"
+                  :aria-pressed="t.co ? 'true' : 'false'"
+                  @click="doiTranh(t.id)"
+                  x-text="t.ten"
+                ></button>
+              </template>
+            </div>
+
+            <div class="tl-luoi-giay">
+              <template x-for="m in nau" :key="m.id">
+                <article class="giay tl-giay-nau" :style="'rotate: ' + m.nghieng">
+                  <span class="tl-dinh" aria-hidden="true"></span>
+                  <h2 x-text="m.ten"></h2>
+                  <p x-text="m.loi"></p>
+                  <button
+                    type="button"
+                    class="tl-nut-vi-sao"
+                    @click="moViSao(m.id)"
+                    :aria-label="'Vì sao gợi ý ' + m.ten + '?'"
+                  >Vì sao?</button>
+                </article>
+              </template>
+            </div>
+
+            <p class="tl-khong-nau" x-cloak x-show="sanSang && nau.length === 0">
+              Chưa nấu được món nào. Xem bên dưới còn thiếu gì.
+            </p>
+
+            <div class="tl-giay-thieu" x-cloak x-show="thieu.length > 0">
+              <h2>Đi chợ thêm là nấu được</h2>
+              <template x-for="m in thieu" :key="m.id">
+                <div class="tl-dong-thieu">
+                  <span><strong x-text="m.ten"></strong>: <span x-text="m.loi"></span></span>
+                  <button
+                    type="button"
+                    class="tl-nut-vi-sao-nho"
+                    @click="moViSao(m.id)"
+                    :aria-label="'Vì sao chưa nấu được ' + m.ten + '?'"
+                  >Vì sao?</button>
+                </div>
+              </template>
+            </div>
+
+            <div class="tl-ds-loai" x-cloak x-show="loai.length > 0">
+              <template x-for="m in loai" :key="m.id">
+                <div class="tl-dong-loai">
+                  <span><s x-text="m.ten"></s></span>
+                  <button
+                    type="button"
+                    class="tl-nut-vi-sao-nho"
+                    @click="moViSao(m.id)"
+                    :aria-label="'Vì sao loại ' + m.ten + '?'"
+                  >Vì sao?</button>
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <!-- Chuỗi suy luận "Vì sao?" -->
+          <template x-if="vs">
+            <article class="giay tl-vi-sao" :style="'background: ' + vs.nen">
+              <button type="button" class="tl-nut-quay-lai" @click="quayLai()">Quay lại các món</button>
+              <h2 x-text="vs.dau"></h2>
+              <div>
+                <button
+                  type="button"
+                  class="tl-menh-de tl-menh-de-goc"
+                  :aria-expanded="moLuat === vs.key ? 'true' : 'false'"
+                  @click="doiLuat(vs.key)"
+                  x-text="vs.ma"
+                ></button>
+                <div class="tl-hop-luat" x-show="moLuat === vs.key">
+                  <template x-for="(s, idx) in vs.luat" :key="idx">
+                    <div class="tl-doan-luat">
+                      <div class="tl-nguon-luat" x-text="s.file + ' · ' + s.lines"></div>
+                      <pre x-text="s.code"></pre>
+                    </div>
+                  </template>
+                </div>
+              </div>
+              <p class="tl-goi-y-luat">Bấm vào mệnh đề Prolog bất kỳ để xem đúng luật thật trong file .pl.</p>
+
+              <ol class="tl-buoc-ds">
+                <template x-for="b in vs.buoc" :key="b.key">
+                  <li class="tl-buoc">
+                    <span class="tl-duong-noi" :style="'bottom: ' + b.duoi" aria-hidden="true"></span>
+                    <svg class="tl-icon-buoc" viewBox="0 0 26 26" width="26" height="26" aria-hidden="true">
+                      <circle cx="13" cy="13" r="12" :fill="b.mau"></circle>
+                      <path :d="b.dau" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"></path>
+                    </svg>
+                    <strong class="tl-buoc-tieu-de" x-text="b.cau"></strong>
+                    <div>
+                      <button
+                        type="button"
+                        class="tl-menh-de"
+                        :aria-expanded="moLuat === b.key ? 'true' : 'false'"
+                        @click="doiLuat(b.key)"
+                        x-text="b.ma"
+                      ></button>
+                      <div class="tl-hop-luat" x-show="moLuat === b.key">
+                        <template x-for="(s, idx) in b.luat" :key="idx">
+                          <div class="tl-doan-luat">
+                            <div class="tl-nguon-luat" x-text="s.file + ' · ' + s.lines"></div>
+                            <pre x-text="s.code"></pre>
+                          </div>
+                        </template>
+                      </div>
+                    </div>
+
+                    <template x-for="c in b.con" :key="c.key">
+                      <div class="tl-buoc-con">
+                        <span class="tl-buoc-con-cau" x-text="c.cau"></span>
+                        <button
+                          type="button"
+                          class="tl-menh-de"
+                          :aria-expanded="moLuat === c.key ? 'true' : 'false'"
+                          @click="doiLuat(c.key)"
+                          x-text="c.ma"
+                        ></button>
+                        <div class="tl-hop-luat" x-show="moLuat === c.key">
+                          <template x-for="(s, idx) in c.luat" :key="idx">
+                            <div class="tl-doan-luat">
+                              <div class="tl-nguon-luat" x-text="s.file + ' · ' + s.lines"></div>
+                              <pre x-text="s.code"></pre>
+                            </div>
+                          </template>
+                        </div>
+                      </div>
+                    </template>
+                  </li>
+                </template>
+              </ol>
+            </article>
+          </template>
+        </section>
+      </div>
+
+      <!-- Đồ để ngoài tủ -->
+      <section
+        class="tl-ngoai"
+        :class="{ 'vung-tha-bat': keo && keo.nguon === 'inside' && keo.dungVung }"
+        data-drop-zone="outside"
+        aria-label="Đồ để ngoài"
+      >
+        <p class="tl-loi-ngoai" x-text="loiNgoai"></p>
+        <div class="tl-ke-ngoai">
+          <template x-for="d in ngoai" :key="d.id">
+            <button
+              type="button"
+              class="tl-do-ngoai"
+              :class="{ 'dang-keo': d.dangKeo }"
+              :aria-label="'Bỏ ' + d.ten + ' vào tủ'"
+              @click="bamNgoaiTu(d.id)"
+              @pointerdown="batDauKeo($event, d.id, 'outside')"
+              draggable="false"
+            >
+              <span x-text="d.ten"></span>
+              <svg viewBox="0 0 120 112" width="74" aria-hidden="true" x-html="svgPaths(d.id)"></svg>
+            </button>
+          </template>
+        </div>
+      </section>
+
+      <!-- Nút đóng / mở cửa tủ trên màn hình hẹp -->
+      <div class="chuyen">
+        <button type="button" class="tl-nut-chuyen" @click="dongMoCua()" x-text="chuCua"></button>
+      </div>
+    </main>
+
+    <!-- Bóng đồ đang kéo theo con trỏ -->
+    <div
+      class="tl-bong-keo"
+      x-cloak
+      x-show="keo"
+      :style="keo ? `left: ${keo.x}px; top: ${keo.y}px;` : ''"
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 120 112" x-html="keo ? svgPaths(keo.id) : ''"></svg>
+      <span x-text="keo ? keo.ten : ''"></span>
+    </div>
+  </div>
+</body>
 </html>

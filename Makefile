@@ -1,5 +1,5 @@
 # CI chỉ gọi bốn lệnh này. Bên trong dùng ngôn ngữ gì là tùy trang.
-.PHONY: setup check build clean build-core
+.PHONY: setup check build clean build-core build-web
 
 ESBUILD = ./node_modules/.bin/esbuild
 TAU_BANNER = var tau_file_system,tau_user_input,tau_user_output,tau_user_error,nodejs_file_system,nodejs_user_input,nodejs_user_output,nodejs_user_error,indicator;
@@ -13,11 +13,16 @@ build-core:
 	  --alias:readline-sync=./core/rong.js --alias:fs=./core/rong.js --alias:path=./core/rong.js \
 	  "--banner:js=$(TAU_BANNER)"
 
+build-web:
+	mkdir -p dist
+	cp web/index.html web/styles.css dist/
+	$(ESBUILD) web/src/app.js --bundle --minify --format=esm --outfile=dist/app.js --loader:.pl=text \
+	  --external:./core.js
+
 check: build-core  ## lint và test
 	node --test "core/**/*.test.mjs"
 
-build: clean build-core  ## xuất trang tĩnh vào dist/
-	cp -R web/. dist/
+build: clean build-core build-web  ## xuất trang tĩnh vào dist/
 
 clean:
 	rm -rf dist
