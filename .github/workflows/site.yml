@@ -1,0 +1,12 @@
+name: Site
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: "site-${{ github.ref }}", cancel-in-progress: "${{ github.event_name == 'pull_request' }}" }
+jobs:
+  site:
+    uses: tamjnhhien/web-ci/.github/workflows/site.yml@main
+    # Repo mẫu chỉ kiểm, không deploy. Repo trang thật thì deploy.
+    with: { deploy: "${{ github.event.repository.name != 'web-template' }}" }
